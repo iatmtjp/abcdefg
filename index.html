@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Photo Dress-Up & Collage Studio</title>
+<style>
+  :root {
+    --bg-dark: #090d16;
+    --bg-panel: #131a29;
+    --bg-card: #1e293b;
+    --text-main: #f8fafc;
+    --text-sub: #94a3b8;
+    --accent: #38bdf8;
+    --accent-pink: #f472b6;
+    --danger: #ef4444;
+    --border: rgba(255,255,255,0.12);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg-dark); color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    overflow: hidden;
+  }
+  #app {
+    display: flex; flex-direction: column;
+    width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Header */
+  .header {
+    height: 46px; padding: 0 10px;
+    background: rgba(19, 26, 41, 0.96);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0; z-index: 20;
+  }
+  .header-title { font-size: 14px; font-weight: 800; letter-spacing: 0.02em; display: flex; align-items: center; gap: 5px; }
+  .h-actions { display: flex; gap: 5px; }
+  .btn-sm {
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-main); border-radius: 7px; padding: 5px 8px;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .btn-sm.accent { background: var(--accent); color: #090d16; border-color: var(--accent); font-weight: 800; }
+
+  /* Workspace / Canvas Stage */
+  .stage-wrap {
+    position: relative; flex: 1; min-height: 220px;
+    display: flex; align-items: center; justify-content: center;
+    background-color: #0f172a;
+    background-image:
+      linear-gradient(45deg, #162033 25%, transparent 25%),
+      linear-gradient(-45deg, #162033 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #162033 75%),
+      linear-gradient(-45deg, transparent 75%, #162033 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    overflow: hidden; touch-action: none;
+  }
+  #main-canvas {
+    box-shadow: 0 10px 35px rgba(0,0,0,0.65);
+    background: #1e293b;
+    max-width: 100%; max-height: 100%;
+    touch-action: none;
+  }
+
+  /* Floating Top HUD on Canvas */
+  .canvas-hud {
+    position: absolute; top: 8px; left: 8px; right: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-group { display: flex; gap: 5px; pointer-events: auto; }
+  .hud-pill {
+    font-size: 11px; padding: 4px 9px; border-radius: 999px;
+    background: rgba(9, 13, 22, 0.8); border: 1px solid var(--border);
+    color: #fff; backdrop-filter: blur(6px); cursor: pointer;
+  }
+  .hud-pill.active { background: var(--accent-pink); color: #090d16; font-weight: 700; border-color: var(--accent-pink); }
+
+  /* Layer Strip */
+  .layer-bar {
+    height: 44px; padding: 0 8px;
+    background: var(--bg-panel); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 6px;
+    overflow-x: auto; flex-shrink: 0;
+  }
+  .layer-bar::-webkit-scrollbar { display: none; }
+  .layer-chip {
+    display: flex; align-items: center; gap: 5px;
+    padding: 4px 9px; border-radius: 8px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-sub); font-size: 12px; white-space: nowrap; cursor: pointer;
+  }
+  .layer-chip.selected {
+    border-color: var(--accent); background: rgba(56, 189, 248, 0.16);
+    color: #fff; font-weight: 700;
+  }
+
+  /* Inspector / Tool Controls */
+  .inspector {
+    background: var(--bg-panel); border-top: 1px solid var(--border);
+    padding: 8px 10px 10px;
+    display: flex; flex-direction: column; gap: 8px;
+    flex-shrink: 0;
+  }
+  .tab-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .tab-btn {
+    padding: 6px 4px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg-card); color: var(--text-sub);
+    font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .tab-btn.active { background: var(--accent); color: #090d16; border-color: var(--accent); }
+
+  .control-panel { display: none; flex-direction: column; gap: 7px; }
+  .control-panel.active { display: flex; }
+
+  .slider-row {
+    display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-sub);
+  }
+  .slider-row label { width: 72px; flex-shrink: 0; }
+  .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); height: 22px; }
+  .slider-val { width: 36px; text-align: right; color: var(--text-main); font-variant-numeric: tabular-nums; }
+
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tool-btn {
+    flex: 1; min-width: 72px; padding: 7px 6px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-card);
+    color: var(--text-main); font-size: 12px; font-weight: 600;
+    cursor: pointer; text-align: center;
+  }
+  .tool-btn.active { background: var(--accent-pink); color: #090d16; border-color: var(--accent-pink); }
+  .tool-btn.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+
+  /* Modals */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.75);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  .modal-bg.active { display: flex; }
+  .modal-sheet {
+    width: 100%; max-width: 520px; max-height: 86dvh;
+    background: var(--bg-panel); border-top-left-radius: 16px; border-top-right-radius: 16px;
+    border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px;
+  }
+  .modal-body {
+    padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  }
+  .field-input, .field-select, .field-textarea {
+    width: 100%; padding: 9px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-main);
+    font-size: 14px; font-family: inherit; user-select: text;
+  }
+  .ai-result-box {
+    padding: 11px; border-radius: 10px; background: var(--bg-dark);
+    border: 1px solid var(--border); font-size: 13px; line-height: 1.5;
+    white-space: pre-wrap; user-select: text;
+  }
+  #export-preview {
+    max-width: 100%; max-height: 55dvh; border-radius: 10px;
+    object-fit: contain; align-self: center; border: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-title">📸 写真着せ替えスタジオ</div>
+    <div class="h-actions">
+      <button class="btn-sm" onclick="openAiModal()">💬 AI反応</button>
+      <button class="btn-sm" onclick="openSettings()">⚙️</button>
+      <button class="btn-sm accent" onclick="exportComposite()">保存</button>
+    </div>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="base-file-input" accept="image/*" style="display:none" onchange="handleAddBasePhoto(event)">
+  <input type="file" id="item-file-input" accept="image/*" style="display:none" onchange="handleAddOutfitItem(event)">
+
+  <!-- Canvas Stage -->
+  <div class="stage-wrap" id="stage-wrap">
+    <div class="canvas-hud">
+      <div class="hud-group">
+        <button class="hud-pill" onclick="document.getElementById('base-file-input').click()">🖼️ 土台写真</button>
+        <button class="hud-pill" onclick="document.getElementById('item-file-input').click()">👕 衣装・小物追加</button>
+      </div>
+      <div class="hud-group">
+        <button class="hud-pill" id="eraser-quick-btn" onclick="toggleEraseMode()">🧽 消しゴム: OFF</button>
+      </div>
+    </div>
+    <canvas id="main-canvas" width="720" height="960"></canvas>
+  </div>
+
+  <!-- Layer Selector Strip -->
+  <div class="layer-bar" id="layer-bar"></div>
+
+  <!-- Bottom Tool Inspector -->
+  <div class="inspector">
+    <div class="tab-row">
+      <button class="tab-btn active" data-tab="transform" onclick="switchTab('transform')">📐 配置・変形</button>
+      <button class="tab-btn" data-tab="cutout" onclick="switchTab('cutout')">🪄 背景透過</button>
+      <button class="tab-btn" data-tab="erase" onclick="switchTab('erase')">🧽 指なぞり消去</button>
+      <button class="tab-btn" data-tab="color" onclick="switchTab('color')">🎨 色変え・順序</button>
+    </div>
+
+    <!-- Tab 1: Transform -->
+    <div class="control-panel active" id="panel-transform">
+      <div class="slider-row">
+        <label>拡大・縮小</label>
+        <input type="range" id="sl-scale" min="0.1" max="3.0" step="0.02" value="1" oninput="updateLayerProp('scale', parseFloat(this.value))">
+        <span class="slider-val" id="val-scale">100%</span>
+      </div>
+      <div class="slider-row">
+        <label>回転角度</label>
+        <input type="range" id="sl-rot" min="-180" max="180" step="1" value="0" oninput="updateLayerProp('rotation', parseFloat(this.value))">
+        <span class="slider-val" id="val-rot">0°</span>
+      </div>
+      <div class="btn-row">
+        <button class="tool-btn" onclick="flipSelected()">↔️ 左右反転</button>
+        <button class="tool-btn" onclick="centerSelected()">🎯 中央に戻す</button>
+        <button class="tool-btn" onclick="cycleAspect()">📱 比率変更</button>
+      </div>
+    </div>
+
+    <!-- Tab 2: Auto Background Cutout -->
+    <div class="control-panel" id="panel-cutout">
+      <div class="slider-row">
+        <label>白背景透過</label>
+        <input type="range" id="sl-cutout" min="0" max="120" step="2" value="0" oninput="applyChromaCutout(parseInt(this.value,10))">
+        <span class="slider-val" id="val-cutout">0</span>
+      </div>
+      <div class="slider-row">
+        <label>境界ぼかし</label>
+        <input type="range" id="sl-feather" min="0" max="30" step="1" value="8" oninput="applyChromaCutout(parseInt(document.getElementById('sl-cutout').value,10))">
+        <span class="slider-val" id="val-feather">8</span>
+      </div>
+      <div style="font-size:11px;color:var(--text-sub);">※ネットやスクショの白背景の服画像を読み込んだ後、スライダーを右に動かすと背景が消えます。</div>
+    </div>
+
+    <!-- Tab 3: Freehand Eraser / Restore -->
+    <div class="control-panel" id="panel-erase">
+      <div class="btn-row">
+        <button class="tool-btn" id="btn-mode-erase" onclick="setBrushMode('erase')">🧽 消しゴム</button>
+        <button class="tool-btn" id="btn-mode-restore" onclick="setBrushMode('restore')">🖌️ 復元ブラシ</button>
+        <button class="tool-btn" onclick="setBrushMode('move')">✋ 移動に戻る</button>
+      </div>
+      <div class="slider-row">
+        <label>ブラシ太さ</label>
+        <input type="range" id="sl-brush" min="6" max="80" step="2" value="26" oninput="brushSize=parseInt(this.value,10);document.getElementById('val-brush').textContent=this.value">
+        <span class="slider-val" id="val-brush">26</span>
+      </div>
+    </div>
+
+    <!-- Tab 4: Color & Layer Order -->
+    <div class="control-panel" id="panel-color">
+      <div class="slider-row">
+        <label>色変え(色相)</label>
+        <input type="range" id="sl-hue" min="-180" max="180" step="5" value="0" oninput="updateLayerProp('hue', parseInt(this.value,10))">
+        <span class="slider-val" id="val-hue">0°</span>
+      </div>
+      <div class="slider-row">
+        <label>明るさ</label>
+        <input type="range" id="sl-bright" min="40" max="180" step="5" value="100" oninput="updateLayerProp('brightness', parseInt(this.value,10))">
+        <span class="slider-val" id="val-bright">100%</span>
+      </div>
+      <div class="btn-row">
+        <button class="tool-btn" onclick="moveLayerOrder(1)">⬆️ 前面へ</button>
+        <button class="tool-btn" onclick="moveLayerOrder(-1)">⬇️ 背面へ</button>
+        <button class="tool-btn danger" onclick="deleteSelectedLayer()">🗑️ 削除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT MODAL -->
+<div class="modal-bg" id="export-modal" onclick="if(event.target===this) closeModal('export-modal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span>完成画像の保存</span>
+      <button class="btn-sm" onclick="closeModal('export-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <img id="export-preview" alt="完成画像">
+      <div style="font-size:12px;color:var(--text-sub);text-align:center;">iPhoneの場合は上の画像を長押しして「写真に保存」できます</div>
+      <a id="download-link" class="btn-sm accent" style="text-align:center;padding:10px;text-decoration:none;" download="dressup_photo.png">📥 ファイルとしてダウンロード</a>
+    </div>
+  </div>
+</div>
+
+<!-- AI REACTION MODAL (Optional Free Gemini Text API) -->
+<div class="modal-bg" id="ai-modal" onclick="if(event.target===this) closeModal('ai-modal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span>AIコーデ審査＆SNS反応（無料枠）</span>
+      <button class="btn-sm" onclick="closeModal('ai-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <select id="ai-persona-select" class="field-select">
+          <option value="sns">📱 SNSタイムラインのリアルな反応（褒め＆裏垢の陰口）</option>
+          <option value="tsundere">😳 照れ屋な同級生キャラの着せ替えリアクション</option>
+          <option value="fashion">👠 辛口ファッション編集長のガチ採点</option>
+          <option value="rival">🐍 表では褒めつつ裏でマウントを取るライバル女子</option>
+        </select>
+      </div>
+      <button class="btn-sm accent" style="padding:10px;" id="ai-run-btn" onclick="runAiReaction()">今の合成画像を見せて反応を見る</button>
+      <div class="ai-result-box" id="ai-result-box">右上の⚙️からGemini APIキーを設定すると、今の着せ替え画像をAIが実際に見て反応してくれます。</div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-bg" id="settings-modal" onclick="if(event.target===this) closeModal('settings-modal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <span>API設定（任意・無料テキスト枠）</span>
+      <button class="btn-sm" onclick="closeModal('settings-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:var(--text-sub);">※写真の読み込み・透過・着せ替え・保存はAPIキーなしで完全動作します。AI反応機能を使う場合のみ入力してください。</div>
+      <input type="password" id="api-key-input" class="field-input" placeholder="AIzaSy...">
+      <button class="btn-sm accent" style="padding:10px;" onclick="saveApiKey()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('main-canvas');
+const ctx = canvas.getContext('2d');
+
+const ASPECTS = [
+  { w: 720, h: 960, label: '3:4' },
+  { w: 720, h: 1280, label: '9:16' },
+  { w: 900, h: 900, label: '1:1' }
+];
+let aspectIdx = 0;
+
+let layers = [];
+let selectedId = null;
+let brushMode = 'move'; // 'move' | 'erase' | 'restore'
+let brushSize = 26;
+let apiKey = localStorage.getItem('photo_dressup_apikey') || '';
+
+// Pointer / Gesture tracking
+let activePointers = new Map();
+let isDragging = false;
+let isDrawing = false;
+let dragStart = { x: 0, y: 0, layerX: 0, layerY: 0 };
+let pinchStart = { dist: 0, angle: 0, scale: 1, rotation: 0 };
+let lastDrawPt = null;
+
+window.addEventListener('DOMContentLoaded', () => {
+  drawPlaceholder();
+  renderLayerBar();
+});
+
+function drawPlaceholder() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 28px -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('① 左上の「🖼️ 土台写真」から写真を選択', canvas.width / 2, canvas.height / 2 - 24);
+  ctx.font = '22px -apple-system, sans-serif';
+  ctx.fillStyle = '#64748b';
+  ctx.fillText('② 「👕 衣装・小物追加」で服やパーツを重ねて編集', canvas.width / 2, canvas.height / 2 + 24);
+}
+
+function loadImageFromFile(file, callback) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => callback(img);
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function createLayerObject(img, name, isBase = false) {
+  // Offscreen canvas holds original pixels; workCanvas holds masked/erased pixels
+  const origCanvas = document.createElement('canvas');
+  origCanvas.width = img.width;
+  origCanvas.height = img.height;
+  origCanvas.getContext('2d').drawImage(img, 0, 0);
+
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = img.width;
+  workCanvas.height = img.height;
+  workCanvas.getContext('2d').drawImage(img, 0, 0);
+
+  const fitScale = isBase
+    ? Math.max(canvas.width / img.width, canvas.height / img.height)
+    : Math.min((canvas.width * 0.55) / img.width, (canvas.height * 0.55) / img.height);
+
+  return {
+    id: 'L_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name,
+    isBase,
+    origCanvas,
+    workCanvas,
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    scale: fitScale,
+    rotation: 0,
+    flipX: false,
+    hue: 0,
+    brightness: 100,
+    cutoutThreshold: 0,
+    cutoutFeather: 8
+  };
+}
+
+function handleAddBasePhoto(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  loadImageFromFile(file, (img) => {
+    // Replace existing base or insert at bottom
+    layers = layers.filter(l => !l.isBase);
+    const baseLayer = createLayerObject(img, '土台写真', true);
+    layers.unshift(baseLayer);
+    selectLayer(baseLayer.id);
+    renderCanvas();
+  });
+}
+
+function handleAddOutfitItem(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  loadImageFromFile(file, (img) => {
+    const count = layers.filter(l => !l.isBase).length + 1;
+    const itemLayer = createLayerObject(img, `衣装パーツ${count}`, false);
+    layers.push(itemLayer);
+    selectLayer(itemLayer.id);
+    renderCanvas();
+  });
+}
+
+function getSelectedLayer() {
+  return layers.find(l => l.id === selectedId) || null;
+}
+
+function selectLayer(id) {
+  selectedId = id;
+  renderLayerBar();
+  syncInspectorUI();
+  renderCanvas();
+}
+
+function renderLayerBar() {
+  const bar = document.getElementById('layer-bar');
+  bar.innerHTML = '';
+  if (layers.length === 0) {
+    bar.innerHTML = '<span style="font-size:11px;color:var(--text-sub);padding-left:4px;">レイヤーなし（上のボタンから写真を追加してください）</span>';
+    return;
+  }
+  layers.forEach(l => {
+    const chip = document.createElement('div');
+    chip.className = 'layer-chip' + (l.id === selectedId ? ' selected' : '');
+    chip.textContent = (l.isBase ? '🖼️ ' : '👕 ') + l.name;
+    chip.onclick = () => selectLayer(l.id);
+    bar.appendChild(chip);
+  });
+}
+
+function syncInspectorUI() {
+  const l = getSelectedLayer();
+  if (!l) return;
+  document.getElementById('sl-scale').value = l.scale;
+  document.getElementById('val-scale').textContent = Math.round(l.scale * 100) + '%';
+  document.getElementById('sl-rot').value = l.rotation;
+  document.getElementById('val-rot').textContent = Math.round(l.rotation) + '°';
+  document.getElementById('sl-cutout').value = l.cutoutThreshold;
+  document.getElementById('val-cutout').textContent = l.cutoutThreshold;
+  document.getElementById('sl-feather').value = l.cutoutFeather;
+  document.getElementById('val-feather').textContent = l.cutoutFeather;
+  document.getElementById('sl-hue').value = l.hue;
+  document.getElementById('val-hue').textContent = l.hue + '°';
+  document.getElementById('sl-bright').value = l.brightness;
+  document.getElementById('val-bright').textContent = l.brightness + '%';
+}
+
+function updateLayerProp(prop, val) {
+  const l = getSelectedLayer();
+  if (!l) return;
+  l[prop] = val;
+  syncInspectorUI();
+  renderCanvas();
+}
+
+function flipSelected() {
+  const l = getSelectedLayer();
+  if (!l) return;
+  l.flipX = !l.flipX;
+  renderCanvas();
+}
+
+function centerSelected() {
+  const l = getSelectedLayer();
+  if (!l) return;
+  l.x = canvas.width / 2;
+  l.y = canvas.height / 2;
+  l.rotation = 0;
+  syncInspectorUI();
+  renderCanvas();
+}
+
+function cycleAspect() {
+  aspectIdx = (aspectIdx + 1) % ASPECTS.length;
+  canvas.width = ASPECTS[aspectIdx].w;
+  canvas.height = ASPECTS[aspectIdx].h;
+  renderCanvas();
+}
+
+function moveLayerOrder(delta) {
+  const idx = layers.findIndex(l => l.id === selectedId);
+  if (idx === -1) return;
+  const target = idx + delta;
+  if (target < 0 || target >= layers.length) return;
+  const [item] = layers.splice(idx, 1);
+  layers.splice(target, 0, item);
+  renderLayerBar();
+  renderCanvas();
+}
+
+function deleteSelectedLayer() {
+  if (!selectedId) return;
+  layers = layers.filter(l => l.id !== selectedId);
+  selectedId = layers.length ? layers[layers.length - 1].id : null;
+  renderLayerBar();
+  syncInspectorUI();
+  renderCanvas();
+}
+
+// Auto Background Cutout (Chroma/White-key removal)
+function applyChromaCutout(threshold) {
+  const l = getSelectedLayer();
+  if (!l) return;
+  const feather = parseInt(document.getElementById('sl-feather').value, 10) || 8;
+  l.cutoutThreshold = threshold;
+  l.cutoutFeather = feather;
+  document.getElementById('val-cutout').textContent = threshold;
+  document.getElementById('val-feather').textContent = feather;
+
+  const w = l.origCanvas.width;
+  const h = l.origCanvas.height;
+  const srcCtx = l.origCanvas.getContext('2d');
+  const dstCtx = l.workCanvas.getContext('2d');
+
+  if (threshold <= 0) {
+    dstCtx.clearRect(0, 0, w, h);
+    dstCtx.drawImage(l.origCanvas, 0, 0);
+    renderCanvas();
+    return;
+  }
+
+  const imgData = srcCtx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // Sample 4 corners to detect background color (usually white/light gray)
+  const corners = [
+    0,
+    (w - 1) * 4,
+    ((h - 1) * w) * 4,
+    ((h - 1) * w + (w - 1)) * 4
+  ];
+  let bgR = 0, bgG = 0, bgB = 0;
+  corners.forEach(i => { bgR += d[i]; bgG += d[i+1]; bgB += d[i+2]; });
+  bgR /= 4; bgG /= 4; bgB /= 4;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const dr = d[i] - bgR;
+    const dg = d[i+1] - bgG;
+    const db = d[i+2] - bgB;
+    const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+    if (dist < threshold) {
+      d[i + 3] = 0;
+    } else if (dist < threshold + feather) {
+      const ratio = (dist - threshold) / feather;
+      d[i + 3] = Math.round(d[i + 3] * ratio);
+    }
+  }
+  dstCtx.putImageData(imgData, 0, 0);
+  renderCanvas();
+}
+
+function renderCanvas(showSelectionBox = true) {
+  if (layers.length === 0) {
+    drawPlaceholder();
+    return;
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  layers.forEach(l => {
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.rotate((l.rotation * Math.PI) / 180);
+    ctx.scale(l.flipX ? -l.scale : l.scale, l.scale);
+    ctx.filter = `hue-rotate(${l.hue}deg) brightness(${l.brightness}%)`;
+
+    const w = l.workCanvas.width;
+    const h = l.workCanvas.height;
+    ctx.drawImage(l.workCanvas, -w / 2, -h / 2);
+
+    if (showSelectionBox && l.id === selectedId && !l.isBase) {
+      ctx.filter = 'none';
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2 / l.scale;
+      ctx.setLineDash([8 / l.scale, 6 / l.scale]);
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+    }
+    ctx.restore();
+  });
+}
+
+// Convert screen touch/mouse coordinates to Canvas coordinates
+function screenToCanvas(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((clientX - rect.left) / rect.width) * canvas.width,
+    y: ((clientY - rect.top) / rect.height) * canvas.height
+  };
+}
+
+// Convert Canvas point into Selected Layer's local pixel coordinates
+function canvasToLayerLocal(l, cx, cy) {
+  const dx = cx - l.x;
+  const dy = cy - l.y;
+  const rad = (-l.rotation * Math.PI) / 180;
+  const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+  const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+  const sx = rx / (l.flipX ? -l.scale : l.scale);
+  const sy = ry / l.scale;
+  return {
+    lx: sx + l.workCanvas.width / 2,
+    ly: sy + l.workCanvas.height / 2
+  };
+}
+
+function strokeBrushOnLayer(l, pt1, pt2) {
+  const p1 = canvasToLayerLocal(l, pt1.x, pt1.y);
+  const p2 = canvasToLayerLocal(l, pt2.x, pt2.y);
+  const wCtx = l.workCanvas.getContext('2d');
+  const radius = (brushSize / l.scale) / 2;
+
+  if (brushMode === 'erase') {
+    wCtx.save();
+    wCtx.globalCompositeOperation = 'destination-out';
+    wCtx.lineCap = 'round';
+    wCtx.lineJoin = 'round';
+    wCtx.lineWidth = radius * 2;
+    wCtx.beginPath();
+    wCtx.moveTo(p1.lx, p1.ly);
+    wCtx.lineTo(p2.lx, p2.ly);
+    wCtx.stroke();
+    wCtx.restore();
+  } else if (brushMode === 'restore') {
+    // Paint original pixels back along the stroke
+    const steps = Math.max(1, Math.ceil(Math.hypot(p2.lx - p1.lx, p2.ly - p1.ly) / (radius * 0.35)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ix = p1.lx + (p2.lx - p1.lx) * t;
+      const iy = p1.ly + (p2.ly - p1.ly) * t;
+      wCtx.save();
+      wCtx.beginPath();
+      wCtx.arc(ix, iy, radius, 0, Math.PI * 2);
+      wCtx.clip();
+      wCtx.drawImage(l.origCanvas, 0, 0);
+      wCtx.restore();
+    }
+  }
+}
+
+// Pointer Events (1-finger drag / erase, 2-finger pinch zoom & rotate)
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const pt = screenToCanvas(e.clientX, e.clientY);
+  activePointers.set(e.pointerId, pt);
+
+  const l = getSelectedLayer();
+  if (!l) return;
+
+  if (activePointers.size === 1) {
+    if (brushMode === 'erase' || brushMode === 'restore') {
+      isDrawing = true;
+      lastDrawPt = pt;
+      strokeBrushOnLayer(l, pt, pt);
+      renderCanvas();
+    } else {
+      isDragging = true;
+      dragStart = { x: pt.x, y: pt.y, layerX: l.x, layerY: l.y };
+    }
+  } else if (activePointers.size === 2) {
+    isDragging = false;
+    isDrawing = false;
+    const pts = Array.from(activePointers.values());
+    pinchStart = {
+      dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+      angle: Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x),
+      scale: l.scale,
+      rotation: l.rotation
+    };
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!activePointers.has(e.pointerId)) return;
+  e.preventDefault();
+  const pt = screenToCanvas(e.clientX, e.clientY);
+  activePointers.set(e.pointerId, pt);
+
+  const l = getSelectedLayer();
+  if (!l) return;
+
+  if (activePointers.size === 2 && pinchStart.dist > 0) {
+    const pts = Array.from(activePointers.values());
+    const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const newAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    l.scale = Math.min(3.5, Math.max(0.1, pinchStart.scale * (newDist / pinchStart.dist)));
+    l.rotation = pinchStart.rotation + ((newAngle - pinchStart.angle) * 180) / Math.PI;
+    syncInspectorUI();
+    renderCanvas();
+  } else if (activePointers.size === 1) {
+    if (isDrawing && lastDrawPt) {
+      strokeBrushOnLayer(l, lastDrawPt, pt);
+      lastDrawPt = pt;
+      renderCanvas();
+    } else if (isDragging) {
+      l.x = dragStart.layerX + (pt.x - dragStart.x);
+      l.y = dragStart.layerY + (pt.y - dragStart.y);
+      renderCanvas();
+    }
+  }
+});
+
+function endPointer(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size === 0) {
+    isDragging = false;
+    isDrawing = false;
+    lastDrawPt = null;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+// UI Tabs & Brush Mode
+function switchTab(tabName) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  document.querySelectorAll('.control-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tabName));
+  if (tabName === 'erase' && brushMode === 'move') {
+    setBrushMode('erase');
+  } else if (tabName !== 'erase' && brushMode !== 'move') {
+    setBrushMode('move');
+  }
+}
+
+function setBrushMode(mode) {
+  brushMode = mode;
+  document.getElementById('btn-mode-erase').classList.toggle('active', mode === 'erase');
+  document.getElementById('btn-mode-restore').classList.toggle('active', mode === 'restore');
+  const qBtn = document.getElementById('eraser-quick-btn');
+  qBtn.textContent = mode === 'erase' ? '🧽 消しゴム: ON' : (mode === 'restore' ? '🖌️ 復元: ON' : '🧽 消しゴム: OFF');
+  qBtn.classList.toggle('active', mode !== 'move');
+}
+
+function toggleEraseMode() {
+  if (brushMode === 'move') {
+    switchTab('erase');
+    setBrushMode('erase');
+  } else {
+    setBrushMode('move');
+    switchTab('transform');
+  }
+}
+
+// Export Clean Composite Image
+function exportComposite() {
+  if (layers.length === 0) return alert('先に写真を読み込んでください');
+  renderCanvas(false); // render without selection border
+  const dataUrl = canvas.toDataURL('image/png');
+  renderCanvas(true);
+
+  document.getElementById('export-preview').src = dataUrl;
+  document.getElementById('download-link').href = dataUrl;
+  document.getElementById('export-modal').classList.add('active');
+}
+
+// Optional Free Gemini Multimodal Reaction
+function openAiModal() {
+  document.getElementById('ai-modal').classList.add('active');
+}
+function openSettings() {
+  document.getElementById('api-key-input').value = apiKey;
+  document.getElementById('settings-modal').classList.add('active');
+}
+function saveApiKey() {
+  apiKey = document.getElementById('api-key-input').value.trim();
+  localStorage.setItem('photo_dressup_apikey', apiKey);
+  closeModal('settings-modal');
+}
+
+async function runAiReaction() {
+  if (!apiKey) {
+    alert('先に右上の⚙️からGemini APIキーを入力してください');
+    openSettings();
+    return;
+  }
+  if (layers.length === 0) return alert('先に写真と衣装を配置してください');
+
+  const btn = document.getElementById('ai-run-btn');
+  const box = document.getElementById('ai-result-box');
+  btn.disabled = true;
+  box.textContent = '画像を解析して反応を生成中...';
+
+  renderCanvas(false);
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+  renderCanvas(true);
+  const b64 = dataUrl.split(',')[1];
+
+  const mode = document.getElementById('ai-persona-select').value;
+  const prompts = {
+    sns: 'この着せ替えコーディネート写真を見たSNSのタイムライン反応を4〜5件のリアルなリプライ＆裏垢の陰口風コメントで出力せよ。',
+    tsundere: 'この服装に着替えさせられた照れ屋で少しツンデレな同級生キャラになりきり、タメ口でリアルなリアクションと心の声を出力せよ。',
+    fashion: '辛口ファッション誌の編集長として、この着せ替えコーデのバランス・色使い・インパクトを100点満点で採点し講評せよ。',
+    rival: '表向きは「めっちゃ似合ってる〜！」と褒めつつ、裏の心の声ではめちゃくちゃ嫉妬・マウントを取ってくるライバル女子の反応を出力せよ。'
+  };
+
+  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  for (const m of models) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [
+              { inlineData: { mimeType: 'image/jpeg', data: b64 } },
+              { text: prompts[mode] }
+            ]
+          }]
+        })
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const reply = json.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (reply) {
+        box.textContent = reply;
+        btn.disabled = false;
+        return;
+      }
+    } catch (e) {}
+  }
+  box.textContent = '通信エラーまたはサーバー混雑中です。少し待ってから再度お試しください。';
+  btn.disabled = false;
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+</script>
+</body>
+</html>
